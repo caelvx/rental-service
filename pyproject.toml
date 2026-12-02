@@ -1,0 +1,30 @@
+[project]
+name = "rental-service"
+version = "0.1.0"
+description = ""
+authors = [
+    {name = "caelvx",email = "caelvx1@gmail.com"}
+]
+requires-python = "^3.12"
+dependencies = [
+    "fastapi (>=0.165.0,<0.166.0)",
+    "uvicorn[standard] (>=0.55.0,<0.56.0)",
+    "sqlalchemy (>=2.1.9,<3.0.0)",
+    "asyncpg (>=0.32.0,<0.33.0)",
+    "alembic (>=1.20.1,<2.0.0)",
+    "pydantic-settings (>=2.16.3,<3.0.0)",
+    "redis (>=8.2.0,<9.0.0)"
+]
+
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[dependency-groups]
+dev = [
+    "pytest (>=9.2.0,<10.0.0)",
+    "pytest-asyncio (>=1.5.0,<2.0.0)",
+    "httpx (>=0.29.0,<0.30.0)",
+    "ruff (>=0.17.6,<0.18.0)"
+]
