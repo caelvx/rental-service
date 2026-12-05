@@ -95,26 +95,44 @@ async def _get_request_with_property(
 async def approve_rental_request(
     db: AsyncSession, request_id: int, owner_id: int
 ) -> RentalRequest:
-    db_request = await _get_request_with_property(db, request_id)
+    prop_id_res = await db.execute(
+        select(RentalRequest.property_id).where(RentalRequest.id == request_id)
+    )
+    property_id = prop_id_res.scalar_one_or_none()
+    if property_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Rental request not found"
+        )
 
-    if db_request.property.owner_id != owner_id:
+    prop_result = await db.execute(
+        select(Property).where(Property.id == property_id).with_for_update()
+    )
+    locked_property = prop_result.scalar_one()
+
+    req_result = await db.execute(
+        select(RentalRequest).where(RentalRequest.id == request_id).with_for_update()
+    )
+    db_request = req_result.scalar_one()
+
+    if locked_property.owner_id != owner_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the property owner can approve requests",
         )
+
     if db_request.status != RequestStatus.PENDING:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Cannot approve request in '{db_request.status.value}' status",
         )
-    if not db_request.property.is_available:
+    if not locked_property.is_available:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Property is already rented",
         )
 
     db_request.status = RequestStatus.APPROVED
-    db_request.property.is_available = False
+    locked_property.is_available = False
 
     await db.execute(
         update(RentalRequest)

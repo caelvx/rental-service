@@ -1,6 +1,14 @@
+import asyncio
+from collections.abc import AsyncIterator
 from datetime import date, timedelta
 
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.redis import get_redis
+from app.db.session import get_db
+from app.main import app
+from tests.conftest import TestSessionLocal
 
 
 async def _register_and_get_headers(
@@ -99,3 +107,68 @@ async def test_full_rental_workflow(client: AsyncClient):
 
     available_after = await client.get("/api/v1/properties")
     assert len(available_after.json()) == 0
+
+
+async def test_concurrent_request_approval_race_condition(redis_session):
+
+    async def override_get_independent_db() -> AsyncIterator[AsyncSession]:
+        async with TestSessionLocal() as session:
+            yield session
+
+    async def override_get_redis():
+        return redis_session
+
+    app.dependency_overrides[get_db] = override_get_independent_db
+    app.dependency_overrides[get_redis] = override_get_redis
+
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            owner_headers = await _register_and_get_headers(
+                ac, "race_owner@example.com", "Владелец"
+            )
+            t1_headers = await _register_and_get_headers(
+                ac, "race_t1@example.com", "Арендатор 1"
+            )
+            t2_headers = await _register_and_get_headers(
+                ac, "race_t2@example.com", "Арендатор 2"
+            )
+
+            prop_resp = await ac.post(
+                "/api/v1/properties",
+                headers=owner_headers,
+                json={
+                    "title": "Квартира для теста гонки",
+                    "city": "Москва",
+                    "address": "ул. Тверская, 1",
+                    "price_per_month": "80000.00",
+                    "deposit": "80000.00",
+                    "rooms": 1,
+                    "area_sqm": 40.0,
+                },
+            )
+            property_id = prop_resp.json()["id"]
+
+            move_in = str(date.today() + timedelta(days=3))
+            r1 = await ac.post(
+                "/api/v1/requests",
+                headers=t1_headers,
+                json={"property_id": property_id, "move_in_date": move_in},
+            )
+            r2 = await ac.post(
+                "/api/v1/requests",
+                headers=t2_headers,
+                json={"property_id": property_id, "move_in_date": move_in},
+            )
+            req1_id = r1.json()["id"]
+            req2_id = r2.json()["id"]
+
+            resp1, resp2 = await asyncio.gather(
+                ac.post(f"/api/v1/requests/{req1_id}/approve", headers=owner_headers),
+                ac.post(f"/api/v1/requests/{req2_id}/approve", headers=owner_headers),
+            )
+
+            statuses = sorted([resp1.status_code, resp2.status_code])
+            assert statuses == [200, 400]
+    finally:
+        app.dependency_overrides.clear()
