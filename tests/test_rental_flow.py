@@ -66,12 +66,20 @@ async def test_full_rental_workflow(client: AsyncClient):
     req1_resp = await client.post(
         "/api/v1/requests",
         headers=tenant1_headers,
-        json={"property_id": property_id, "move_in_date": move_in, "message": "Сниму на год"},
+        json={
+            "property_id": property_id,
+            "move_in_date": move_in,
+            "message": "Сниму на год",
+        },
     )
     req2_resp = await client.post(
         "/api/v1/requests",
         headers=tenant2_headers,
-        json={"property_id": property_id, "move_in_date": move_in, "message": "Готов заехать завтра"},
+        json={
+            "property_id": property_id,
+            "move_in_date": move_in,
+            "message": "Готов заехать завтра",
+        },
     )
     assert req1_resp.status_code == 201
     assert req2_resp.status_code == 201

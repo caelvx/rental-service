@@ -55,9 +55,7 @@ async def create_rental_request(
     return db_request
 
 
-async def get_my_sent_requests(
-    db: AsyncSession, tenant_id: int
-) -> list[RentalRequest]:
+async def get_my_sent_requests(db: AsyncSession, tenant_id: int) -> list[RentalRequest]:
     result = await db.execute(
         select(RentalRequest)
         .where(RentalRequest.tenant_id == tenant_id)

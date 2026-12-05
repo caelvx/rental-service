@@ -5,7 +5,7 @@ description = ""
 authors = [
     {name = "caelvx",email = "caelvx1@gmail.com"}
 ]
-requires-python = "^3.12"
+requires-python = ">=3.12,<4.0"
 dependencies = [
     "fastapi (>=0.165.0,<0.166.0)",
     "uvicorn[standard] (>=0.55.0,<0.56.0)",
@@ -38,3 +38,11 @@ dev = [
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]

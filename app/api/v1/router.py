@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.v1 import auth, users, properties, rental_requests
+from app.api.v1 import auth, properties, rental_requests, users
 
 api_router = APIRouter()
 api_router.include_router(auth.router)

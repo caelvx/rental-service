@@ -1,7 +1,7 @@
 from fastapi import APIRouter, status
 
-from app.db.redis import RedisDep, invalidate_properties_cache
 from app.api.deps import CurrentUser, SessionDep
+from app.db.redis import RedisDep, invalidate_properties_cache
 from app.schemas.rental_request import RentalRequestCreate, RentalRequestRead
 from app.services.rental_request_service import (
     approve_rental_request,
@@ -47,14 +47,10 @@ async def approve_request(
 
 
 @router.post("/{request_id}/reject", response_model=RentalRequestRead)
-async def reject_request(
-    request_id: int, db: SessionDep, current_user: CurrentUser
-):
+async def reject_request(request_id: int, db: SessionDep, current_user: CurrentUser):
     return await reject_rental_request(db, request_id, owner_id=current_user.id)
 
 
 @router.post("/{request_id}/cancel", response_model=RentalRequestRead)
-async def cancel_request(
-    request_id: int, db: SessionDep, current_user: CurrentUser
-):
+async def cancel_request(request_id: int, db: SessionDep, current_user: CurrentUser):
     return await cancel_rental_request(db, request_id, tenant_id=current_user.id)
