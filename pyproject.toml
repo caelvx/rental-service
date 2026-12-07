@@ -31,7 +31,9 @@ dev = [
     "pytest (>=9.2.0,<10.0.0)",
     "pytest-asyncio (>=1.5.0,<2.0.0)",
     "httpx (>=0.29.0,<0.30.0)",
-    "ruff (>=0.17.6,<0.18.0)"
+    "ruff (>=0.17.6,<0.18.0)",
+    "allure-pytest (>=2.16.2,<3.0.0)",
+    "playwright (>=1.65.3,<2.0.0)"
 ]
 
 [tool.pytest.ini_options]

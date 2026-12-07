@@ -1,10 +1,12 @@
-# 🏠 Rental Service API
+# Rental Service API & QA Suite
 
-Асинхронный REST API сервис для долгосрочной аренды недвижимости. Позволяет собственникам публиковать объекты и управлять заявками на заселение, а арендаторам — искать жилье по фильтрам и отслеживать статус своих откликов.
+Многоуровневый фреймворк автоматизации тестирования (API + E2E UI) на Python с отчётностью Allure и интеграцией в CI/CD. 
+
+В качестве тестируемого приложения (System Under Test) используется асинхронный REST API сервис долгосрочной аренды недвижимости: собственники публикуют объекты и управляют заявками на заселение, а арендаторы ищут жильё по фильтрам и отслеживают статус откликов.
 
 ---
 
-## ✨ Основной функционал
+## Основной функционал (System Under Test)
 
 * **Аутентификация и безопасность (JWT + Redis):**
   * Регистрация и вход по OAuth2 Password Flow (`Argon2` хэширование паролей).
@@ -19,17 +21,29 @@
 
 ---
 
-## 🛠 Технологический стек
+## Технологический стек
 
 * **Backend:** Python 3.12, FastAPI, Pydantic v2 (`pydantic-settings`)
 * **База данных и ORM:** PostgreSQL 16, SQLAlchemy 2.0 (асинхронный драйвер `asyncpg`), Alembic
 * **Кэш и сессии:** Redis 7 (`redis.asyncio`)
 * **Инфраструктура и пакеты:** Docker, Docker Compose, Poetry
-* **Тестирование:** Pytest, `pytest-asyncio`, HTTPX (`ASGITransport`)
 
 ---
 
-## 🏗 Архитектура проекта
+## Фреймворк автотестов (QA Suite)
+
+Помимо бизнес-логики бэкенда, в репозитории реализован полноценный фреймворк автоматизированного тестирования (API + E2E UI + БД + CI/CD):
+
+* **Стек автоматизации:** `Pytest` (`pytest-asyncio`), `HTTPX` (`ASGITransport`), `Playwright` (Chromium E2E), `Allure Report`, `GitHub Actions CI`.
+* **Изоляция тестового окружения (`tests/conftest.py`):** автоматическое пересоздание схемы PostgreSQL (`create_all` / `drop_all`), очистка изолированного индекса Redis (`/1`) и подмена зависимостей (`dependency_overrides`) перед каждым тестом.
+* **Интеграционные и E2E API-тесты (`test_auth.py`, `test_rental_flow.py`):** проверка сквозных пользовательских сценариев (регистрация, JWT-ротация и отзыв токенов в Redis, жизненный цикл заявок на аренду и инвалидация кэша).
+* **Техники тест-дизайна (`test_qa_api.py`):** параметризованные негативные проверки и анализ граничных значений (`@pytest.mark.parametrize`) с детализацией шагов в отчётах `Allure` (`@allure.feature`, `@allure.story`, `allure.step`).
+* **Тестирование конкурентности (`asyncio.gather`):** имитация одновременных запросов от разных пользователей с независимыми сессиями БД для проверки защиты от race condition (`SELECT ... FOR UPDATE`).
+* **E2E UI-тестирование (`test_ui_swagger.py`):** запуск локального сервера `Uvicorn` в фоновом потоке и сквозная проверка сценария регистрации через интерфейс Swagger UI в headless-браузере `Playwright`.
+
+---
+
+## Архитектура проекта
 
 Проект построен по принципу разделения ответственности (Layered Architecture):
 
@@ -54,7 +68,7 @@ rental-service/
 
 ---
 
-## 🚀 Быстрый старт (Docker)
+## Быстрый старт (Docker)
 
 ### 1. Клонирование и настройка окружения
 ```bash
@@ -81,7 +95,7 @@ docker compose exec api alembic upgrade head
 
 ---
 
-## 🧪 Запуск тестов
+## Запуск тестов
 
 Для запуска интеграционных тестов используется отдельная база данных `rental_test_db` и изолированный индекс Redis (`/1`).
 
@@ -89,14 +103,19 @@ docker compose exec api alembic upgrade head
    ```bash
    docker compose exec db psql -U postgres -c "CREATE DATABASE rental_test_db;"
    ```
-2. Запустите тесты:
+2. Установите браузер Chromium для E2E UI-тестов на Playwright (единоразово):
    ```bash
-   POSTGRES_HOST=localhost REDIS_HOST=localhost poetry run pytest -v
+   poetry run playwright install chromium
+   ```
+
+3. Запустите тесты с генерацией отчёта Allure:
+   ```bash
+   POSTGRES_HOST=localhost REDIS_HOST=localhost poetry run pytest -v --alluredir=allure-results
    ```
 
 ---
 
-## 📌 Основные эндпоинты API (`/api/v1`)
+## Основные эндпоинты API (`/api/v1`)
 
 | Метод | Эндпоинт | Описание | Доступ |
 | :--- | :--- | :--- | :--- |

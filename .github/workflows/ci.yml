@@ -56,7 +56,10 @@ jobs:
       - name: Run Ruff linter
         run: poetry run ruff check .
 
-      - name: Run Pytest integration tests
+      - name: Install Playwright Chromium
+        run: poetry run playwright install --with-deps chromium
+
+      - name: Run Pytest integration & E2E tests 
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -66,4 +69,4 @@ jobs:
           REDIS_HOST: localhost
           REDIS_PORT: 6379
           SECRET_KEY: ci_test_secret_key_for_github_actions
-        run: poetry run pytest -v
+        run: poetry run pytest -v --alluredir=allure-results
