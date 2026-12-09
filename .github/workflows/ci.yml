@@ -70,3 +70,11 @@ jobs:
           REDIS_PORT: 6379
           SECRET_KEY: ci_test_secret_key_for_github_actions
         run: poetry run pytest -v --alluredir=allure-results
+
+      - name: Upload Allure artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results-and-traces
+          path: allure-results/
+          retention-days: 7
