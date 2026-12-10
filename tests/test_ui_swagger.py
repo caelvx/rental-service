@@ -1,14 +1,14 @@
+import re
 import socket
-import tempfile
 import threading
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Generator
 from pathlib import Path
 
 import allure
 import pytest
 import uvicorn
-from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import Page, expect, sync_playwright
 from redis.asyncio import Redis, from_url
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +16,7 @@ from app.db.redis import get_redis
 from app.db.session import get_db
 from app.main import app
 from tests.conftest import TEST_REDIS_URL, TestSessionLocal
+from tests.pages.swagger_page import SwaggerDocsPage
 
 
 def _get_free_port() -> int:
@@ -25,7 +26,7 @@ def _get_free_port() -> int:
 
 
 @pytest.fixture
-def live_server_url():
+def live_server_url() -> Generator[str]:
     async def override_get_db() -> AsyncIterator[AsyncSession]:
         async with TestSessionLocal() as session:
             yield session
@@ -56,7 +57,7 @@ def live_server_url():
 
 
 @pytest.fixture
-def browser_page(request: pytest.FixtureRequest) -> Page:
+def browser_page(request: pytest.FixtureRequest) -> Generator[Page]:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         context = browser.new_context(viewport={"width": 1280, "height": 800})
@@ -65,23 +66,33 @@ def browser_page(request: pytest.FixtureRequest) -> Page:
 
         yield page
 
-        failed = hasattr(request.node, "rep_call") and request.node.rep_call.failed
-        if failed:
-            screenshot_bytes = page.screenshot(full_page=True)
-            allure.attach(
-                screenshot_bytes,
-                name="failure_screenshot",
-                attachment_type=allure.attachment_type.PNG,
-            )
+        setup_failed = (
+            hasattr(request.node, "rep_setup") and request.node.rep_setup.failed
+        )
+        call_failed = hasattr(request.node, "rep_call") and request.node.rep_call.failed
 
-            with tempfile.TemporaryDirectory() as tmp_dir:
-                trace_path = Path(tmp_dir) / "trace.zip"
-                context.tracing.stop(path=str(trace_path))
-                allure.attach.file(
-                    str(trace_path),
-                    name="playwright_trace",
-                    extension="zip",
+        if setup_failed or call_failed:
+            try:
+                screenshot_bytes = page.screenshot(full_page=True, timeout=5000)
+                allure.attach(
+                    screenshot_bytes,
+                    name="failure_screenshot",
+                    attachment_type=allure.attachment_type.PNG,
                 )
+            except Exception as exc:
+                print(f"Failed to capture failure screenshot: {exc}")
+
+            traces_dir = Path("traces")
+            traces_dir.mkdir(exist_ok=True)
+            safe_name = re.sub(r"[^a-zA-Z0-9_.-]", "_", request.node.name)
+            trace_path = traces_dir / f"{safe_name}.zip"
+
+            context.tracing.stop(path=str(trace_path))
+            allure.attach.file(
+                str(trace_path),
+                name="playwright_trace",
+                extension="zip",
+            )
         else:
             context.tracing.stop()
 
@@ -90,28 +101,19 @@ def browser_page(request: pytest.FixtureRequest) -> Page:
 
 
 @allure.feature("Swagger UI E2E")
-@allure.story("User Registration via Browser")
-def test_swagger_ui_register_flow(live_server_url: str, browser_page: Page):
-    with allure.step("Open Swagger UI docs page"):
-        browser_page.goto(f"{live_server_url}/docs")
-        browser_page.wait_for_selector(".swagger-ui")
+@allure.story("User Registration via Browser (POM)")
+def test_swagger_ui_register_flow(live_server_url: str, browser_page: Page) -> None:
+    swagger_page = SwaggerDocsPage(browser_page, live_server_url)
 
-    with allure.step("Expand POST /api/v1/auth/register endpoint"):
-        browser_page.locator(
-            "#operations-Auth-register_api_v1_auth_register_post"
-        ).click()
-        browser_page.get_by_role("button", name="Try it out").click()
+    swagger_page.open()
+    expect(swagger_page.swagger_container).to_be_visible()
 
-    with allure.step("Fill registration JSON and execute request"):
-        textarea = browser_page.locator("textarea.body-param__text")
-        textarea.fill(
-            '{"email": "ui_test@example.com", "password": "strongpassword123", '
-            '"full_name": "Playwright User", "phone": "+79990001122"}'
-        )
-        browser_page.get_by_role("button", name="Execute").click()
+    swagger_page.register_user(
+        email="ui_test@example.com",
+        password="strongpassword123",
+        full_name="Playwright User",
+        phone="+79990001122",
+    )
 
-    with allure.step("Assert 201 Created response in UI"):
-        response_code = browser_page.locator("tr.response td.response-col_status").first
-        response_code.wait_for(state="visible", timeout=5000)
-        assert "201" in response_code.inner_text()
-        assert "ui_test@example.com" in browser_page.content()
+    expect(swagger_page.response_status_cell).to_contain_text("201", timeout=5000)
+    expect(swagger_page.response_body_block).to_contain_text("ui_test@example.com")
